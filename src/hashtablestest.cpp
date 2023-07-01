@@ -244,7 +244,7 @@ bool testMove() {
     HashTable<int, string> moveIt = std::move(myHash);
     checkTest(testNum++, correct, 0u, myHash.getTotalCount()); // 6
     checkTest(testNum++, correct, "The Bride of Frankenstein", moveIt[11111]); // 7
-  }
+   }
   return (testNum - 1 == correct && correct > 0);
 
 }
