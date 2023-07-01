@@ -7,6 +7,7 @@
 #include <iomanip>     // Used for setting width in printTable()
 #include <stdexcept>   // For throwing a std::logic_error
 #include <cmath>       // For sqrt
+#include <sstream>     // For stringstream. kevin bell added this line
 
 using std::cout;
 using std::cin;
@@ -35,6 +36,7 @@ public:
   V& operator[](const K& key);                                     // COPY FROM PRIOR ASSIGNMENT
   bool exists(const K& key) const;                                 // COPY FROM PRIOR ASSIGNMENT
   void remove(const K& key);                                       // COPY FROM PRIOR ASSIGNMENT
+  void resize();                                                   // kevin bell added this line*********
 
   void printTable() const;
   unsigned int getNumSlots() { return numSlots; }
@@ -53,6 +55,175 @@ private:
 
 
 //Copyright 2023, Bradley Peterson, Weber State University, All rights reserved. (7/2023)
+
+// add my copied code here. this is the code from the prior assignment
+
+template <typename K, typename V> 
+unsigned int HashTable<K, V>::hash(const K& key) const { 
+  return std::hash<K>{}(key) % numSlots; 
+}
+
+template <typename K, typename V>
+HashTable<K, V>::HashTable() {
+  keyValueArr = make_unique<pair<K, V>[]>(numSlots);
+  statusArr = make_unique<int[]>(numSlots);
+
+  for (unsigned int i = 0; i < numSlots; i++) {
+    statusArr[i] = 0; // Set all status array elements to zero
+  }
+}
+
+template <typename K, typename V>
+HashTable<K, V>::HashTable(const unsigned int customSlots) : numSlots(customSlots) {
+  keyValueArr = make_unique<pair<K, V>[]>(numSlots);
+  statusArr = make_unique<int[]>(numSlots);
+
+  for (unsigned int i = 0; i < numSlots; i++) {
+    statusArr[i] = 0; // Set all status array elements to zero
+  }
+}
+
+template <typename K, typename V>
+void HashTable<K, V>::create(const K& key, const V& value) {
+  unsigned int index = hash(key);
+
+  while (statusArr[index] == 1) {
+    index = (index + 1) % numSlots; // Linear probing to find an open slot
+  }
+
+  keyValueArr[index].first = key;
+  keyValueArr[index].second = value;
+  statusArr[index] = 1; // Mark the slot as used
+  numSlotsUsed++;
+  if (numSlotsUsed > numSlots / 2) {
+    resize();
+  }
+}
+
+template <typename K, typename V>
+V HashTable<K, V>::retrieve(const K& key) const {
+  unsigned int index = hash(key);
+
+  while (statusArr[index] != 0) {
+    if (statusArr[index] == 1 && keyValueArr[index].first == key) {
+      return keyValueArr[index].second;
+    }
+    index = (index + 1) % numSlots; // Linear probing to search for the key
+  }
+
+  throw logic_error("Key not found in hash table.");
+}
+
+template <typename K, typename V>
+V& HashTable<K, V>::operator[](const K& key) {
+  unsigned int index = hash(key);
+
+  while (statusArr[index] != 0) {
+    if (statusArr[index] == 1 && keyValueArr[index].first == key) {
+      return keyValueArr[index].second;
+    }
+    index = (index + 1) % numSlots; // Linear probing to search for the key
+  }
+
+  create(key, V{}); // Create a new key-value pair with a default-constructed value
+  return keyValueArr[index].second;
+}
+
+template <typename K, typename V>
+bool HashTable<K, V>::exists(const K& key) const {
+  unsigned int index = hash(key);
+
+  while (statusArr[index] != 0) {
+    if (statusArr[index] == 1 && keyValueArr[index].first == key) {
+      return true;
+    }
+    index = (index + 1) % numSlots; // Linear probing to search for the key
+  }
+
+  return false;
+}
+
+template <typename K, typename V>
+void HashTable<K, V>::remove(const K& key) {
+  unsigned int index = hash(key);
+
+  while (statusArr[index] != 0) {
+    if (statusArr[index] == 1 && keyValueArr[index].first == key) {
+      statusArr[index] = -1; // Mark the slot as removed
+      numSlotsUsed--;
+      return;
+    }
+    index = (index + 1) % numSlots; // Linear probing to search for the key
+  }
+}
+
+// new code below here
+
+// Move Constructor
+template <typename K, typename V>
+HashTable<K, V>::HashTable(HashTable<K, V>&& obj)
+    : numSlots(obj.numSlots), numSlotsUsed(obj.numSlotsUsed) {
+  keyValueArr = std::move(obj.keyValueArr);
+  statusArr = std::move(obj.statusArr);
+  obj.numSlots = 0;
+  obj.numSlotsUsed = 0;
+}
+
+// Move Assignment
+template <typename K, typename V>
+HashTable<K, V>& HashTable<K, V>::operator=(HashTable<K, V>&& obj) {
+  if (this != &obj) {
+    numSlots = obj.numSlots;
+    numSlotsUsed = obj.numSlotsUsed;
+    keyValueArr = std::move(obj.keyValueArr);
+    statusArr = std::move(obj.statusArr);
+    obj.numSlots = 0;
+    obj.numSlotsUsed = 0;
+  }
+  return *this;
+}
+
+// R-value version of create
+template <typename K, typename V>
+void HashTable<K, V>::create(const K& key, V&& value) {
+  unsigned int h = hash(key) % numSlots;
+  unsigned int counter = 0;
+
+  while (statusArr[h] == 1 && keyValueArr[h].first != key && counter < numSlots) {
+    h = (h + 1) % numSlots;
+    counter++;
+  }
+
+  if (statusArr[h] != 1) {
+    statusArr[h] = 1;
+    keyValueArr[h].first = key;
+    keyValueArr[h].second = std::move(value);
+    numSlotsUsed++;
+
+    // Check if resizing is needed
+    if (numSlotsUsed * 2 >= numSlots) { // i had to add this code
+      resize(); // i had to add this code
+    } // i had to add this code
+  }
+}
+
+// Private method for resizing the hash table
+template <typename K, typename V>
+void HashTable<K, V>::resize() {
+  unsigned int newNumSlots = numSlots * 2;
+  HashTable<K, V> newHashTable(newNumSlots);
+
+  for (unsigned int i = 0; i < numSlots; ++i) {
+    if (statusArr[i] == 1) {
+      newHashTable.create(keyValueArr[i].first, std::move(keyValueArr[i].second));
+    }
+  }
+
+  *this = std::move(newHashTable);
+}
+
+
+//my new code ends here
 
 template <typename K, typename V>
 void HashTable<K, V>::printTable() const {
